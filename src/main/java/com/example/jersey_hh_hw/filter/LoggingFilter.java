@@ -1,39 +1,49 @@
 package com.example.jersey_hh_hw.filter;
 
-import jakarta.ws.rs.container.ContainerRequestContext;
-import jakarta.ws.rs.container.ContainerRequestFilter;
-import jakarta.ws.rs.container.ContainerResponseContext;
-import jakarta.ws.rs.container.ContainerResponseFilter;
-import jakarta.ws.rs.ext.Provider;
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.ContentCachingRequestWrapper;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 @Component
-@Provider
-public class LoggingFilter implements ContainerRequestFilter, ContainerResponseFilter {
+public class LoggingFilter implements Filter {
 
   private static final Logger logger = LoggerFactory.getLogger(LoggingFilter.class);
 
   @Override
-  public void filter(ContainerRequestContext requestContext) throws IOException {
-    logger.info("=== Входящий запрос ===");
-    logger.info("Метод: {}", requestContext.getMethod());
-    logger.info("Путь: {}", requestContext.getUriInfo().getRequestUri());
-    logger.info("Заголовки: {}", requestContext.getHeaders());
+  public void doFilter(jakarta.servlet.ServletRequest request,
+                       jakarta.servlet.ServletResponse response,
+                       FilterChain chain)
+      throws IOException, ServletException {
 
-    if (!requestContext.getUriInfo().getQueryParameters().isEmpty()) {
-      logger.info("Параметры: {}", requestContext.getUriInfo().getQueryParameters());
+    HttpServletRequest httpRequest = (HttpServletRequest) request;
+
+    ContentCachingRequestWrapper wrappedRequest = new ContentCachingRequestWrapper(httpRequest);
+
+    long startTime = System.currentTimeMillis();
+
+    chain.doFilter(wrappedRequest, response);
+
+    long duration = System.currentTimeMillis() - startTime;
+
+    String method = httpRequest.getMethod();
+    String uri = httpRequest.getRequestURI();
+
+    logger.info("{} {} - {} ms", method, uri, duration);
+
+    if (method.equals("POST")) {
+      byte[] content = wrappedRequest.getContentAsByteArray();
+      if (content.length > 0) {
+        String body = new String(content, StandardCharsets.UTF_8);
+        logger.info("Body: {}", body);
+      }
     }
-  }
-
-  @Override
-  public void filter(ContainerRequestContext requestContext,
-                     ContainerResponseContext responseContext) throws IOException {
-    logger.info("=== Исходящий ответ ===");
-    logger.info("Статус: {}", responseContext.getStatus());
-    logger.info("Тип: {}", responseContext.getMediaType());
   }
 }
